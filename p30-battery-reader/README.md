@@ -1,10 +1,10 @@
-# P30 P5Y6 双系统电量显示
+# P30 P5Y6 Dual-System Battery Display
 
-Android 16 A 槽实测环境为 Magisk 30.6、内置 Zygisk 和 JingMatrix Vector v2.2 (3080)。
-安装 p30-battery-reader-v2.zip 到 Magisk，安装 P30BatteryUI.apk 后在 Vector 启用“P30 电量显示”，仅勾选当前用户的系统界面 com.android.systemui。重启后生效。APK 使用本机 Android 调试签名，仅供这台设备测试。
+The tested environment on Android 16 slot A is Magisk 30.6, built-in Zygisk, and JingMatrix Vector v2.2 (3080).
+Install p30-battery-reader-v2.zip in Magisk, install P30BatteryUI.apk, then enable "P30 Battery Display" in Vector and check only the system UI com.android.systemui for the current user. Changes take effect after a reboot. The APK is signed with the local Android debug key and is for testing on this device only.
 
-Magisk 服务每 15 秒读取 SC27xx 千分制估算值，四舍五入为百分比。数值变化或满 120 秒时更新 Android 全局设置 p30_fgu_sample（开机计数、开机秒数、百分比）。界面每 15 秒检查一次，跨重启或超过 165 秒的样本不采用。休眠期间不主动唤醒设备。
-状态栏、锁屏、快捷设置使用该估算值。原厂低电量提示、关机保护、设置页和其他应用仍依据系统电量，两者可能不同。留意系统低电量警告。
-在 Vector 禁用 P30 电量显示并重启可恢复原厂界面。可从 Magisk 卸载电量重读模块并重启以停止采样。
+The Magisk service reads the SC27xx per-mille estimate every 15 seconds and rounds it to a percentage. It updates the Android global setting p30_fgu_sample (boot count, boot seconds, percentage) whenever the value changes or every 120 seconds. The UI checks every 15 seconds and ignores samples from a different boot or older than 165 seconds. It does not actively wake the device during sleep.
+The status bar, lock screen, and quick settings use this estimate. The stock low-battery prompt, shutdown protection, Settings page, and other apps still use the system battery level, so the two may differ. Pay attention to system low-battery warnings.
+Disable P30 Battery Display in Vector and reboot to restore the stock UI. You can uninstall the battery reader module from Magisk and reboot to stop sampling.
 
-P30BatteryUI-source.zip 包含 APK 源码和采样脚本。编译用 Android SDK 36、Xposed API 82（仅编译依赖）、Java 8 字节码，assets/xposed_init 为入口。
+P30BatteryUI-source.zip contains the APK source code and the sampling script. It is compiled with Android SDK 36, Xposed API 82 (build dependency only), and Java 8 bytecode; assets/xposed_init is the entry point.
