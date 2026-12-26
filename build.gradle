@@ -1,0 +1,68 @@
+plugins { id 'base' }
+
+def sdk = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+def platformJar = file("$sdk/platforms/android-36/android.jar")
+def tools = file("$sdk/build-tools/36.0.0")
+def ext = System.getProperty('os.name').startsWith('Windows') ? '.exe' : ''
+def api = file(System.getenv('XPOSED_API_JAR') ?: 'api-82.jar')
+def output = layout.buildDirectory.dir('outputs')
+
+['P30BatteryUI':'p30-battery-reader', 'P30Bypass':'p30-bypass'].each { name, folder ->
+    def dir = file("$folder/app")
+    def tmp = layout.buildDirectory.dir(name).get().asFile
+    def reader = name == 'P30BatteryUI'
+    def magisk = tasks.register("zip$name", Zip) {
+        from("$folder/module")
+        archiveFileName = reader ? 'p30-battery-reader-v2.zip' : 'p30-bypass.zip'
+        destinationDirectory = output
+        includeEmptyDirs = false
+    }
+    def classes = tasks.register("compile$name", JavaCompile) {
+        source = fileTree(dir) { include '*.java' }
+        classpath = reader ? files(platformJar, api) : files(platformJar)
+        sourceCompatibility = '1.8'
+        targetCompatibility = '1.8'
+        options.release = 8
+        options.encoding = 'UTF-8'
+        destinationDirectory = file("$tmp/classes")
+        if (reader) {
+            doFirst {
+                def sha = java.security.MessageDigest.getInstance('SHA-256').digest(api.bytes).encodeHex().toString()
+                if (sha != 'f48c635f1c7469fdec0e00ad2ea0b7a6b2f5b55065784a35b7ca3a84615e8e25')
+                    throw new GradleException('Expected the original Xposed API 82 jar')
+            }
+        }
+    }
+    def jar = tasks.register("jar$name", Jar) {
+        from(classes)
+        archiveFileName = 'classes.jar'
+        destinationDirectory = tmp
+    }
+    def dex = tasks.register("dex$name", JavaExec) {
+        dependsOn jar
+        classpath = files("$tools/lib/d8.jar")
+        mainClass = 'com.android.tools.r8.D8'
+        args '--lib', platformJar, '--min-api', '30', '--output', tmp
+        if (reader) args '--classpath', api
+        args "$tmp/classes.jar"
+    }
+    def manifest = tasks.register("manifest$name", Exec) {
+        doFirst { tmp.mkdirs() }
+        commandLine "$tools/aapt2$ext", 'link', '-I', platformJar, '--manifest', "$dir/AndroidManifest.xml", '-o', "$tmp/resources.apk"
+        if (reader) args '-A', "$dir/assets"
+    }
+    def apk = tasks.register("apk$name", Zip) {
+        dependsOn manifest, dex
+        entryCompression = ZipEntryCompression.STORED
+        from(zipTree("$tmp/resources.apk"))
+        from("$tmp/classes.dex")
+        archiveFileName = 'unaligned.apk'
+        destinationDirectory = tmp
+    }
+    def align = tasks.register("align$name", Exec) {
+        dependsOn apk
+        doFirst { output.get().asFile.mkdirs() }
+        commandLine "$tools/zipalign$ext", '-f', '4', "$tmp/unaligned.apk", output.get().file("${name}-unsigned.apk").asFile
+    }
+    tasks.named('assemble') { dependsOn magisk, align }
+}

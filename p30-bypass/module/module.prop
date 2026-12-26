@@ -1,0 +1,6 @@
+id=p30_bypass
+name=P30 旁路充电
+version=1.0
+versionCode=1
+author=Codex
+description=点操作打开 P30 充电设置。原厂、旁路或自定义电量区间。保留原厂温控和电源路径。
