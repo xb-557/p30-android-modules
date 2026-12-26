@@ -33,4 +33,4 @@ done
 
 Updating an existing APK requires the same signing key. An APK signed with a different key cannot overwrite an older version directly; uninstalling the app loses its configuration. For the bypass tool, switch back to stock control before uninstalling.
 
-[SHA256SUMS](SHA256SUMS) records the APK and module ZIP files already present in the workspace, including the older read-only modules. The current source corresponds to the v2 battery module. Digests may differ after repackaging or signing. No APKs, device keys, Magisk, or Vector framework are bundled.
+The current source corresponds to the v2 battery module. No APKs, device keys, Magisk, or Vector framework are bundled.
