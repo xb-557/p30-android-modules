@@ -15,6 +15,9 @@ public class Main extends Activity {
     LinearLayout box;
     TextView info, message, status, hint;
     LinearLayout range;
+    Button reread;
+    TextView sampleState;
+    long pendingRead;
     final String[] labels={"充电","旁路充电","区间充电"};
     final String[] detail={"交给原厂系统管理，保留温控和满电保护。",
         "接电时暂停电池充电。降至 20% 允许补电，回到 25% 后再次暂停。",
@@ -74,6 +77,13 @@ public class Main extends Activity {
         modes=new RadioGroup(this);
         status=text("",15);
         status.setTextColor(dark ? 0xffb1c9c4 : 0xff42626b);
+        reread=new Button(this);
+        reread.setText("重新读取电池电量");
+        reread.setTextColor(accent);
+        reread.setOnClickListener(v->requestRead());
+        box.addView(reread);
+        sampleState=text("",14);
+        if(b!=null)pendingRead=b.getLong("pendingRead");
         text("充电模式",19);
         modes.setOrientation(getResources().getConfiguration().screenWidthDp>=500?
             LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
@@ -106,6 +116,7 @@ public class Main extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle state){
         super.onSaveInstanceState(state);
+        state.putLong("pendingRead",pendingRead);
         state.putInt("mode",modes.getCheckedRadioButtonId());
         state.putString("low",low.getText().toString());
         state.putString("high",high.getText().toString());
@@ -120,6 +131,22 @@ public class Main extends Activity {
             if(age>=0&&age<=165)return a;
         }catch(RuntimeException ignored){}
         return null;
+    }
+    void requestRead(){
+        AtomicFile request=new AtomicFile(new File(createDeviceProtectedStorageContext().getFilesDir(),"refresh"));
+        long token=SystemClock.elapsedRealtime();
+        FileOutputStream out=null;
+        try{
+            out=request.startWrite();
+            out.write((token+"\n").getBytes(StandardCharsets.US_ASCII));
+            request.finishWrite(out);
+            pendingRead=token;
+            info.removeCallbacks(refresh);
+            refresh.run();
+        }catch(IOException e){
+            request.failWrite(out);
+            sampleState.setText("无法请求重新读取，请重试");
+        }
     }
     void save(){
         int l=60,h=85;
@@ -158,7 +185,21 @@ public class Main extends Activity {
                 if(svc!=null)mode+=" · "+("counter".equals(svc[5])?"累计电量校正":"ocv".equals(svc[5])?"电压估算":"fgu".equals(svc[5])?"电量计":"系统回退");
                 status.setText(actual+"   ·   "+(ma==Integer.MIN_VALUE?"电流未知":(ma/1000)+" mA")+"\n"+mode);
             }
-            info.postDelayed(this,2500);
+            if(pendingRead!=0){
+                String ack=android.provider.Settings.Global.getString(getContentResolver(),"p30_refresh_ack");
+                if(sample!=null && (sample[0]+":"+pendingRead).equals(ack)){
+                    sampleState.setText("已重新读取 · "+gauge);
+                    pendingRead=0;
+                }else if(SystemClock.elapsedRealtime()-pendingRead>=16000){
+                    sampleState.setText("读取超时，请确认电量模块已更新至 2.2 并启用");
+                    pendingRead=0;
+                }else sampleState.setText("正在读取电量计…");
+            }else if(sample!=null){
+                long age=SystemClock.elapsedRealtime()/1000-Long.parseLong(sample[1]);
+                sampleState.setText("最近采样 · "+age+" 秒前");
+            }else sampleState.setText("等待电量模块");
+            reread.setEnabled(pendingRead==0);
+            info.postDelayed(this,pendingRead==0?2500:500);
         }
     };
     protected void onResume(){super.onResume(); refresh.run();}

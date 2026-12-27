@@ -1,6 +1,6 @@
 # P30 Android Modules
 
-Battery level and charging tools for the stock Android 16 slot A of the Teclast P30 (P5Y6). Use one Magisk module, p30_bypass v2, for sampling and charging. Disable the old p30_battery_reader before upgrading. Keep the P30 Battery Display APK enabled in Vector for SystemUI.
+Battery level and charging tools for the stock Android 16 slot A of the Teclast P30 (P5Y6). Use one Magisk module, p30_bypass v2.2, for sampling and charging. Disable the old p30_battery_reader before upgrading. Keep the P30 Battery Display APK enabled in Vector for SystemUI.
 
 | Directory | APK | Magisk ZIP | Features |
 |---|---|---|---|
@@ -8,6 +8,8 @@ Battery level and charging tools for the stock Android 16 slot A of the Teclast 
 | [Bypass charging](p30-bypass/) | P30Bypass.apk | p30-bypass.zip | Stock control, always-on bypass, custom charging range |
 
 Battery display requires Zygisk and Vector, with the scope limited to the system UI com.android.systemui. It only changes the displayed value; the system's low-battery shutdown protection still uses the stock reading. The bypass app does not require Vector; after installing the module, it uses the stock policy by default. Read the usage and rollback instructions in each directory first. Do not install on other models.
+
+The optional SystemUI hook only affects presentation. The shared service also includes a narrowly gated stock FGU warm-boot correction. Review [the calibration conditions and refresh behavior](p30-bypass/README.md) before installation.
 
 ## Building from source
 

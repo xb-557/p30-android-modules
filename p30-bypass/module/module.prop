@@ -1,6 +1,6 @@
 id=p30_bypass
 name=P30 电量显示与充电控制
-version=2.0
-versionCode=2
+version=2.2
+versionCode=3
 author=Codex
 description=校正双系统切换后的电量显示，支持充电、旁路充电、区间充电。状态栏需 P30 电量显示插件，操作按钮打开设置。

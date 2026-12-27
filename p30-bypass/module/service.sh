@@ -13,7 +13,7 @@ release_hold() {
         echo 0 > "$hold" && owned=0
     fi
 }
-trap 'release_hold; settings delete global p30_charge_service; settings delete global p30_fgu_sample' EXIT
+trap 'release_hold; settings delete global p30_refresh_ack; settings delete global p30_charge_service; settings delete global p30_fgu_sample' EXIT
 trap 'exit' TERM INT
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 3; done
 number() {
@@ -35,8 +35,59 @@ ocv_level() {
     done
     echo 0
 }
+# Stock P5Y6 only. CALIBRATE rebases the driver's running SOC (per mille).
+# A stale power-on voltage after warm reboot can override valid UI handoff.
+tried=0
+matches=0
+handoff() {
+    [ "$tried" = 0 ] && [ "$now" -le 180 ] || return
+    read -r health < "$base/battery/health" || return
+    read -r live < "$base/sc27xx-fgu/voltage_ocv" || return
+    read -r full < "$base/sc27xx-fgu/charge_full_design" || return
+    init= saved= cc= pocv= temp=
+    while IFS=: read -r field value; do
+        value=${value%%]*}
+        case "$field" in
+            "[init_cap") init=$value;;
+            "[boot_cap") saved=$value;;
+            "[boot_vol") pocv=$value;;
+            "[cc_mah") cc=$value;;
+            "[bat_temp") temp=$value;;
+        esac
+    done < "$base/sc27xx-fgu/debug/dump_info"
+    if ! valid_handoff; then matches=0; return; fi
+    matches=$((matches+1))
+    [ "$matches" -ge 3 ] || return
+    tried=1
+    digest=$(sha256sum /vendor_dlkm/lib/modules/sc27xx_fuel_gauge.ko) || return
+    [ "${digest%% *}" = dbbc745fbf7a151c72a7ce9317dc3bedf36d4c77b84d0a8ccfd0c694329655ee ] || return
+    if echo "$target" > "$base/sc27xx-fgu/calibrate"; then
+        log -t P30Battery "Rebased inconsistent boot SOC to $target per mille"
+    fi
+}
+valid_handoff() {
+    [ "$health" = Good ] && [ "$full" = 6500000 ] || return 1
+    case "$live:$pocv" in
+        4[0-9][0-9][0-9][0-9][0-9][0-9]:3[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+        *) return 1;;
+    esac
+    for n in "$raw" "$init" "$saved" "$temp" "${cc#-}" "$system"; do
+        number "$n" || return 1
+    done
+    [ "$live" -ge 4100000 ] && [ "$live" -le 4400000 ] &&
+        [ "$pocv" -ge 3400000 ] && [ "$pocv" -le 3700000 ] &&
+        [ "$init" -le 150 ] && [ "$raw" -le 180 ] &&
+        [ "$saved" -ge 750 ] && [ "$saved" -le 1000 ] &&
+        [ "$temp" -ge 100 ] && [ "$temp" -le 400 ] &&
+        [ "${cc#-}" -le 100 ] && [ "$system" -le 100 ] || return 1
+    diff=$((system*10-saved))
+    [ "${diff#-}" -le 80 ] || return 1
+    target=$((saved+cc*1000/6500))
+    diff=$((target-10*$(ocv_level $((live/1000)))))
+    [ "${diff#-}" -le 100 ] && [ "$target" -ge 750 ] && [ "$target" -le 1000 ]
+}
 # Use boot UI SOC plus net mAh only if the raw estimate is grossly
-# inconsistent with the live OCV. Never write to the fuel gauge.
+# inconsistent with the live OCV.
 anchor=
 checked=0
 estimate() {
@@ -50,7 +101,7 @@ estimate() {
     ref=$(ocv_level $((uv/1000)))
     gauge=$(((raw+5)/10))
     delta=$((ref-gauge))
-    if [ "$delta" -lt 35 ] && [ "$delta" -gt -35 ] && [ -z "$anchor" ]; then
+    if [ "$delta" -lt 35 ] && [ "$delta" -gt -35 ]; then
         level=$gauge
         source=fgu
         return
@@ -104,15 +155,26 @@ sent=-120
 last=
 heartbeat=-120
 previous=
+request=${cfg%/*}/refresh
+handled=
 while [ -d "$dir" ] && [ ! -f "$dir/disable" ] && [ ! -f "$dir/remove" ]; do
     read -r uptime rest < /proc/uptime
     now=${uptime%.*}
+    token=
+    if [ -f "$request" ] && [ ! -L "$request" ]; then
+        read -r token < "$request" || token=
+        case "$token" in *[!0-9]*|????????????????????*) token=;; esac
+    fi
+    force=0
+    if [ -n "$token" ] && [ "$token" != "$handled" ]; then force=1; fi
     read -r raw < "$base/sc27xx-fgu/capacity" || raw=
     read -r system < "$base/battery/capacity" || system=
+    handoff
     estimate
+    published=0
     if number "$level" && [ "$level" -le 100 ]; then
-        if [ "$level" != "$last" ] || [ $((now-sent)) -ge 60 ]; then
-            settings put global p30_fgu_sample "$boot:$now:$level" && last=$level && sent=$now
+        if [ "$force" = 1 ] || [ "$level" != "$last" ] || [ $((now-sent)) -ge 60 ]; then
+            settings put global p30_fgu_sample "$boot:$now:$level" && last=$level && sent=$now && published=1
         fi
     elif [ -n "$last" ]; then
         settings delete global p30_fgu_sample
@@ -132,8 +194,11 @@ while [ -d "$dir" ] && [ ! -f "$dir/disable" ] && [ ! -f "$dir/remove" ]; do
     case "$mode" in stock|window|bypass) ;; *) mode=stock;; esac
     if ! number "$raw" || [ "$raw" -gt 1000 ]; then raw=-; fi
     state="$mode:$owned:$raw:$source"
-    if [ "$mode:$owned:$source" != "$previous" ] || [ $((now-heartbeat)) -ge 60 ]; then
+    if [ "$force" = 1 ] || [ "$mode:$owned:$source" != "$previous" ] || [ $((now-heartbeat)) -ge 60 ]; then
         settings put global p30_charge_service "$boot:$now:$state" && previous=$mode:$owned:$source && heartbeat=$now
+    fi
+    if [ "$force" = 1 ] && [ "$published" = 1 ]; then
+        settings put global p30_refresh_ack "$boot:$token" && handled=$token
     fi
     sleep 8
 done
