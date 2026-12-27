@@ -1,6 +1,7 @@
 package org.teclast.p30.bypass;
 import android.app.*;
 import android.content.*;
+import android.content.res.Configuration;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public class Main extends Activity {
+    int foreground, accent;
     LinearLayout box;
     TextView info, message, status, hint;
     LinearLayout range;
@@ -24,12 +26,14 @@ public class Main extends Activity {
     int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     TextView text(String s,int size) {
         TextView v=new TextView(this);
-        v.setTextSize(size); v.setTextColor(0xff18343c); v.setText(s);
+        v.setTextSize(size); v.setTextColor(foreground); v.setText(s);
         v.setPadding(0,dp(10),0,dp(10)); box.addView(v); return v;
     }
     EditText field(String label,int value){
         text(label,16);
         EditText v=new EditText(this);
+        v.setTextColor(foreground);
+        v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
         v.setInputType(2); v.setSingleLine(); v.setText(""+value);
         box.addView(v); return v;
     }
@@ -39,14 +43,27 @@ public class Main extends Activity {
         hint.setText(detail[modes.getCheckedRadioButtonId()-1]);
     }
     protected void onCreate(Bundle b){
+        int uiMode=getResources().getConfiguration().uiMode;
+        boolean dark=(uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        setTheme(dark ? android.R.style.Theme_Material_NoActionBar
+                      : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(b);
+        int background=dark ? 0xff000000 : 0xffffffff;
+        foreground=dark ? 0xffedf5f3 : 0xff18343c;
+        accent=dark ? 0xff76e3ce : 0xff006c60;
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background));
+        int bars=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         ScrollView scroll=new ScrollView(this);
         box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(26),dp(42),dp(26),dp(56));
         scroll.addView(box); setContentView(scroll);
-        box.setBackgroundColor(0xfff4f8f7);
+        WindowInsetsController controller=getWindow().getInsetsController();
+        if(controller!=null)controller.setSystemBarsAppearance(dark ? 0 : bars,bars);
+        scroll.setBackgroundColor(background);
+        scroll.setFillViewport(true);
         text("P30 充电设置",28);
-        info=text("",21); info.setTextColor(0xff006c60);
+        info=text("",21); info.setTextColor(accent);
         file=new AtomicFile(new File(createDeviceProtectedStorageContext().getFilesDir(),"mode"));
         int choice=0,l=60,h=85;
         try{
@@ -56,18 +73,18 @@ public class Main extends Activity {
         }catch(Exception ignored){}
         modes=new RadioGroup(this);
         status=text("",15);
-        status.setTextColor(0xff42626b);
+        status.setTextColor(dark ? 0xffb1c9c4 : 0xff42626b);
         text("充电模式",19);
         modes.setOrientation(getResources().getConfiguration().screenWidthDp>=500?
             LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         for(int i=0;i<3;i++){
             RadioButton r=new RadioButton(this); r.setId(i+1);
-            r.setText(labels[i]); r.setTextSize(17); r.setMinHeight(dp(52)); r.setTextColor(0xff18343c);
-            r.setButtonTintList(android.content.res.ColorStateList.valueOf(0xff006c60));
+            r.setText(labels[i]); r.setTextSize(17); r.setMinHeight(dp(52)); r.setTextColor(foreground);
+            r.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
             r.setPadding(dp(3),0,dp(14),0); modes.addView(r);
         }
         box.addView(modes);
-        modes.check(choice+1);
+        modes.check(b==null ? choice+1 : b.getInt("mode",choice+1));
         hint=text("",15);
         LinearLayout parent=box;
         range=new LinearLayout(this);
@@ -75,13 +92,23 @@ public class Main extends Activity {
         box.addView(range);
         box=range;
         low=field("恢复充电（%）",l); high=field("暂停充电（%）",h);
+        if(b!=null){
+            low.setText(b.getString("low",low.getText().toString()));
+            high.setText(b.getString("high",high.getText().toString()));
+        }
         box=parent;
         modes.setOnCheckedChangeListener((g,id)->syncFields()); syncFields();
-        Button apply=new Button(this); apply.setText("应用充电策略"); apply.setTextColor(0xffffffff);
-        apply.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff006c60)); box.addView(apply);
+        Button apply=new Button(this); apply.setText("应用充电策略"); apply.setTextColor(dark ? 0xff00382f : 0xffffffff);
+        apply.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent)); box.addView(apply);
         message=text("",15);
         apply.setOnClickListener(v->save());
         text("状态栏和区间判断使用校正电量。原厂系统仍按系统电量执行低电量保护。系统电量 ≤20% 时允许补电。外部供电不足时，旁路模式下电池仍可能放电。",15);
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        state.putInt("mode",modes.getCheckedRadioButtonId());
+        state.putString("low",low.getText().toString());
+        state.putString("high",high.getText().toString());
     }
     String[] fresh(String key,int count){
         try{

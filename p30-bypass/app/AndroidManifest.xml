@@ -1,6 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.teclast.p30.bypass" android:versionCode="2" android:versionName="2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.teclast.p30.bypass" android:versionCode="3" android:versionName="2.1">
  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
- <application android:label="P30 充电设置" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+ <application android:label="P30 充电设置" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault.DayNight">
   <activity android:name=".Main" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
