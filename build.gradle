@@ -11,9 +11,9 @@ def output = layout.buildDirectory.dir('outputs')
     def dir = file("$folder/app")
     def tmp = layout.buildDirectory.dir(name).get().asFile
     def reader = name == 'P30BatteryUI'
-    def magisk = tasks.register("zip$name", Zip) {
+    def magisk = reader ? null : tasks.register("zip$name", Zip) {
         from("$folder/module")
-        archiveFileName = reader ? 'p30-battery-reader-v2.zip' : 'p30-bypass.zip'
+        archiveFileName = 'p30-bypass.zip'
         destinationDirectory = output
         includeEmptyDirs = false
     }
@@ -64,5 +64,8 @@ def output = layout.buildDirectory.dir('outputs')
         doFirst { output.get().asFile.mkdirs() }
         commandLine "$tools/zipalign$ext", '-f', '4', "$tmp/unaligned.apk", output.get().file("${name}-unsigned.apk").asFile
     }
-    tasks.named('assemble') { dependsOn magisk, align }
+    tasks.named('assemble') {
+        dependsOn align
+        if (magisk != null) dependsOn magisk
+    }
 }

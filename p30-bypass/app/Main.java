@@ -11,7 +11,12 @@ import java.util.Locale;
 
 public class Main extends Activity {
     LinearLayout box;
-    TextView info, message;
+    TextView info, message, status, hint;
+    LinearLayout range;
+    final String[] labels={"充电","旁路充电","区间充电"};
+    final String[] detail={"交给原厂系统管理，保留温控和满电保护。",
+        "接电时暂停电池充电。降至 20% 允许补电，回到 25% 后再次暂停。",
+        "达到上限暂停，降到下限恢复。首次进入区间时允许充电。"};
     RadioGroup modes;
     EditText low, high;
     AtomicFile file;
@@ -30,7 +35,8 @@ public class Main extends Activity {
     }
     void syncFields(){
         boolean enabled=modes.getCheckedRadioButtonId()==3;
-        low.setEnabled(enabled); high.setEnabled(enabled);
+        range.setVisibility(enabled?View.VISIBLE:View.GONE);
+        hint.setText(detail[modes.getCheckedRadioButtonId()-1]);
     }
     protected void onCreate(Bundle b){
         super.onCreate(b);
@@ -38,8 +44,9 @@ public class Main extends Activity {
         box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(26),dp(42),dp(26),dp(56));
         scroll.addView(box); setContentView(scroll);
+        box.setBackgroundColor(0xfff4f8f7);
         text("P30 充电设置",28);
-        info=text("",17); info.setTextColor(0xff006c60);
+        info=text("",21); info.setTextColor(0xff006c60);
         file=new AtomicFile(new File(createDeviceProtectedStorageContext().getFilesDir(),"mode"));
         int choice=0,l=60,h=85;
         try{
@@ -47,19 +54,45 @@ public class Main extends Activity {
             l=Integer.parseInt(data[1]); h=Integer.parseInt(data[2]);
             for(int i=0;i<3;i++)if(keys[i].equals(data[0]))choice=i;
         }catch(Exception ignored){}
-        modes=new RadioGroup(this); box.addView(modes);
-        String[] labels={"原厂控制","常驻旁路 · 低电量时允许充电","自定义充电区间"};
+        modes=new RadioGroup(this);
+        status=text("",15);
+        status.setTextColor(0xff42626b);
+        text("充电模式",19);
+        modes.setOrientation(getResources().getConfiguration().screenWidthDp>=500?
+            LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         for(int i=0;i<3;i++){
             RadioButton r=new RadioButton(this); r.setId(i+1);
-            r.setText(labels[i]); r.setTextSize(17); r.setMinHeight(dp(52)); modes.addView(r);
+            r.setText(labels[i]); r.setTextSize(17); r.setMinHeight(dp(52)); r.setTextColor(0xff18343c);
+            r.setButtonTintList(android.content.res.ColorStateList.valueOf(0xff006c60));
+            r.setPadding(dp(3),0,dp(14),0); modes.addView(r);
         }
+        box.addView(modes);
         modes.check(choice+1);
+        hint=text("",15);
+        LinearLayout parent=box;
+        range=new LinearLayout(this);
+        range.setOrientation(LinearLayout.VERTICAL);
+        box.addView(range);
+        box=range;
         low=field("恢复充电（%）",l); high=field("暂停充电（%）",h);
+        box=parent;
         modes.setOnCheckedChangeListener((g,id)->syncFields()); syncFields();
-        Button apply=new Button(this); apply.setText("保存设置"); box.addView(apply);
+        Button apply=new Button(this); apply.setText("应用充电策略"); apply.setTextColor(0xffffffff);
+        apply.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff006c60)); box.addView(apply);
         message=text("",15);
         apply.setOnClickListener(v->save());
-        text("依赖 Magisk 的 P30 旁路充电模块。常驻旁路在 20% 及以下允许充电，回到 25% 后暂停。区间模式按电量计读数控制，处于上下限之间时保持原状态。原厂温控始终有效。",15);
+        text("状态栏和区间判断使用校正电量。原厂系统仍按系统电量执行低电量保护。系统电量 ≤20% 时允许补电。外部供电不足时，旁路模式下电池仍可能放电。",15);
+    }
+    String[] fresh(String key,int count){
+        try{
+            String value=android.provider.Settings.Global.getString(getContentResolver(),key);
+            if(value==null)return null;
+            String[] a=value.split(":");
+            if(a.length!=count||!a[0].equals(android.provider.Settings.Global.getString(getContentResolver(),"boot_count")))return null;
+            long age=SystemClock.elapsedRealtime()/1000-Long.parseLong(a[1]);
+            if(age>=0&&age<=165)return a;
+        }catch(RuntimeException ignored){}
+        return null;
     }
     void save(){
         int l=60,h=85;
@@ -83,7 +116,21 @@ public class Main extends Activity {
         public void run(){
             Intent i=registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int ma=((BatteryManager)getSystemService(BATTERY_SERVICE)).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-            if(i!=null)info.setText(String.format(Locale.CHINA,"系统电量 %d%%   ·   %s   ·   %s",i.getIntExtra("level",0),i.getIntExtra("plugged",0)==0?"未接电":"已接电",ma==Integer.MIN_VALUE?"电流未知":(ma/1000)+" mA"));
+            String[] sample=fresh("p30_fgu_sample",3), svc=fresh("p30_charge_service",6);
+            String gauge="等待模块";
+            if(sample!=null && sample[2].matches("100|[0-9]{1,2}"))gauge=sample[2]+"%";
+            if(i!=null){
+                info.setText(String.format(Locale.CHINA,"校正电量 %s    系统 %d%%",gauge,i.getIntExtra("level",0)));
+                String mode="模块未响应，请检查 Magisk";
+                if(svc!=null)for(int k=0;k<keys.length;k++)if(keys[k].equals(svc[2]))
+                    mode="当前策略  "+labels[k]+("1".equals(svc[3])?" · 已请求暂停充电":"");
+                int st=i.getIntExtra("status",-1);
+                String actual=i.getIntExtra("plugged",0)==0?"未接电":st==BatteryManager.BATTERY_STATUS_CHARGING?"正在充电":st==BatteryManager.BATTERY_STATUS_FULL?"已充满":"已接电";
+                if(svc!=null && svc[4].matches("[0-9]{1,4}"))
+                    mode+=String.format(Locale.CHINA,"\n原始电量计 %.1f%%（仅供参考）",Integer.parseInt(svc[4])/10.0);
+                if(svc!=null)mode+=" · "+("counter".equals(svc[5])?"累计电量校正":"ocv".equals(svc[5])?"电压估算":"fgu".equals(svc[5])?"电量计":"系统回退");
+                status.setText(actual+"   ·   "+(ma==Integer.MIN_VALUE?"电流未知":(ma/1000)+" mA")+"\n"+mode);
+            }
             info.postDelayed(this,2500);
         }
     };

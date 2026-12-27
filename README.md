@@ -1,10 +1,10 @@
 # P30 Android Modules
 
-Battery level and charging tools for the stock Android 16 slot A of the Teclast P30 (P5Y6). Each directory contains an Android app and a Magisk module. The two feature sets can be installed independently as needed.
+Battery level and charging tools for the stock Android 16 slot A of the Teclast P30 (P5Y6). Use one Magisk module, p30_bypass v2, for sampling and charging. Disable the old p30_battery_reader before upgrading. Keep the P30 Battery Display APK enabled in Vector for SystemUI.
 
 | Directory | APK | Magisk ZIP | Features |
 |---|---|---|---|
-| [Battery display](p30-battery-reader/) | P30BatteryUI.apk | p30-battery-reader-v2.zip | Reads the SC27xx estimated battery level and updates the status bar, lock screen, and quick settings |
+| [Battery display](p30-battery-reader/) | P30BatteryUI.apk | p30-bypass.zip | Uses the shared battery estimate and updates the status bar, lock screen, and quick settings |
 | [Bypass charging](p30-bypass/) | P30Bypass.apk | p30-bypass.zip | Stock control, always-on bypass, custom charging range |
 
 Battery display requires Zygisk and Vector, with the scope limited to the system UI com.android.systemui. It only changes the displayed value; the system's low-battery shutdown protection still uses the stock reading. The bypass app does not require Vector; after installing the module, it uses the stock policy by default. Read the usage and rollback instructions in each directory first. Do not install on other models.
@@ -33,4 +33,4 @@ done
 
 Updating an existing APK requires the same signing key. An APK signed with a different key cannot overwrite an older version directly; uninstalling the app loses its configuration. For the bypass tool, switch back to stock control before uninstalling.
 
-The current source corresponds to the v2 battery module. No APKs, device keys, Magisk, or Vector framework are bundled.
+The original reader module is kept only as historical source. Do not run two samplers. No APKs, device keys, Magisk, or Vector framework are bundled.

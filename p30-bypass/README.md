@@ -1,7 +1,14 @@
-# P30 Android Bypass Charging
-Install P30Bypass.apk and the Magisk module p30-bypass.zip on Android slot A. After rebooting, configure it from "P30 Charging Settings" on the home screen or from the module's "Action" entry. The app does not request root. The service reads the local configuration for user 0 and checks every 8 seconds; it does not actively wake the device during sleep.
+# P30 电量显示与充电控制 v2
 
-- Stock control releases any pause applied by the module. Charging may still stop when the system is fully charged or thermal protection is triggered.
-- Always-on bypass pauses charging when the fuel gauge reading reaches 25% and allows charging again when it drops to 20%.
-- The custom range accepts integers from 25% to 100%, with the upper and lower limits at least 5 percentage points apart. On first entering the range, the stock state is kept; charging pauses at the upper limit and resumes when the level drops to the lower limit.
-- A fresh install with no saved settings defaults to stock control. Before uninstalling, switch back to stock control first, then uninstall the module and reboot. The module only asks charger-manager to pause charging; it does not change voltage, current, thermal control, or the power path. The battery can still discharge if the external power supply is insufficient.
+适用台电 P30 P5Y6 原厂 Android 16 A 槽。升级时先在 Magisk 停用旧的 p30_battery_reader，再安装 p30-bypass.zip 和同签名的 P30Bypass.apk，重启。只使用一个采样服务。需要状态栏校正时保留 P30BatteryUI.apk，在 Vector 中只勾选系统界面 com.android.systemui。应用本身无需 root。
+
+- **充电** 释放模块自己的暂停请求，交给原厂管理。
+- **旁路充电** 接电且电量达到 25% 时请求停充，到 20% 允许补电。外部供电不足时电池仍可放电。
+- **区间充电** 默认 60% 恢复、85% 暂停，范围 25–100%，间隔至少 5 个百分点。首次进入区间允许充电，达到上限后保持暂停至下限。
+- 保存后由模块约每 8 秒检查，不主动唤醒设备。系统电量或校正电量 ≤20% 时释放模块的暂停请求。保留原厂温控、电流、电压和电源路径控制。
+
+## 电量来源
+
+正常使用 SC27xx 千分比。原始电量与原厂 20°C 开路电压表估值相差至少 35 个百分点时，使用本次启动最早可读的 old_uisoc 和净充放电量（设计容量 6500 mAh）。缺少启动记录时以当前系统值为锚点。校正值与电压估算仍相差超过 18 个百分点时使用电压估算。原始输入不可用时回退系统电量。以上仅为估算，受温度、负载、电池老化及日志可用性影响。
+
+此模块不修改底层电量计。系统设置、低电量告警和关机保护仍按 Android 原厂读数执行。系统低电量告警出现时请及时接电。仅恢复显示可停用 Vector 中的 P30 电量显示并重启。卸载前选择充电并应用，确认模块已释放暂停，再卸载 Magisk 模块并重启。
